@@ -1,0 +1,69 @@
+const CLAVE = 'gimnasio'
+export const CLAVE_DANADO = 'gimnasio-dañado'
+
+const nuevo = () => ({
+  version: 1,
+  personas: [{ id: 'felipe', nombre: 'Felipe', perfil: { experiencia: '', salud: '', objetivo: '', evitar: '', tiempo: '' } }],
+  sesiones: [], medidas: [], unidades: {}, semanaCorta: false, ultimoRespaldo: null,
+})
+
+export function cargar(almacen) {
+  const texto = almacen.getItem(CLAVE)
+  if (!texto) return nuevo()
+  try { return importar(texto) } catch {
+    if (!almacen.getItem(CLAVE_DANADO)) almacen.setItem(CLAVE_DANADO, texto)
+    return nuevo()
+  }
+}
+
+export const guardar = (almacen, estado) => almacen.setItem(CLAVE, JSON.stringify(estado))
+export const exportar = estado => JSON.stringify(estado, null, 1)
+
+const texto = v => typeof v === 'string'
+const numero = v => typeof v === 'number' && Number.isFinite(v)
+const oNulo = f => v => v === null || f(v)
+const serieOk = s => s && texto(s.ejercicioId) && numero(s.n) && oNulo(numero)(s.peso) && texto(s.unidad) && numero(s.reps)
+const sesionOk = s => s && texto(s.id) && texto(s.personaId) && texto(s.diaId) && texto(s.inicio) && oNulo(texto)(s.fin) &&
+  numero(s.ejercicioActual) && Array.isArray(s.series) && s.series.every(serieOk)
+const medidaOk = m => m && texto(m.fecha) && oNulo(numero)(m.peso) && oNulo(numero)(m.cintura)
+
+export function importar(json) {
+  let e
+  try { e = JSON.parse(json) } catch { throw new Error('El archivo está dañado o no es un respaldo.') }
+  if (!e || e.version !== 1) throw new Error('Este archivo no es un respaldo de esta app.')
+  const ok = Array.isArray(e.personas) && e.personas.some(p => p?.id === 'felipe') &&
+    e.personas.every(p => p && texto(p.id) && texto(p.nombre) && p.perfil && typeof p.perfil === 'object') &&
+    Array.isArray(e.sesiones) && e.sesiones.every(sesionOk) &&
+    Array.isArray(e.medidas) && e.medidas.every(medidaOk) &&
+    e.unidades && typeof e.unidades === 'object' && oNulo(texto)(e.ultimoRespaldo)
+  if (!ok) throw new Error('Al respaldo le faltan datos o están mal.')
+  return e
+}
+
+const terminadas = (e, personaId) => e.sesiones.filter(s => s.personaId === personaId && s.fin)
+  .sort((a, b) => a.inicio.localeCompare(b.inicio))
+
+export const diasTerminados = (e, personaId) => terminadas(e, personaId).map(s => s.diaId)
+
+export const ultimaSesion = (e, personaId, ejercicioId) =>
+  terminadas(e, personaId).findLast(s => s.series.some(x => x.ejercicioId === ejercicioId))
+
+export function ultimaVez(e, personaId, ejercicioId) {
+  const s = ultimaSesion(e, personaId, ejercicioId)
+  return s ? s.series.filter(x => x.ejercicioId === ejercicioId).sort((a, b) => a.n - b.n) : []
+}
+
+export function historial(e, personaId, ejercicioId, unidad) {
+  return terminadas(e, personaId).flatMap(s => {
+    const pesos = s.series.filter(x => x.ejercicioId === ejercicioId && x.unidad === unidad && x.peso !== null).map(x => x.peso)
+    return pesos.length ? [{ fecha: s.inicio.slice(0, 10), peso: Math.max(...pesos) }] : []
+  })
+}
+
+export const sesionAbierta = (e, personaId) => e.sesiones.find(s => s.personaId === personaId && !s.fin) ?? null
+
+export function faltaRespaldo(e, hoy) {
+  if (!e.sesiones.length) return false
+  if (!e.ultimoRespaldo) return true
+  return (Date.parse(hoy) - Date.parse(e.ultimoRespaldo)) / 864e5 >= 7
+}
