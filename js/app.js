@@ -201,7 +201,7 @@ function vistaEjercicio({ id }, sesion, diaId) {
     ej.lado && h('p', { class: 'suave' }, 'Anota un solo lado: una mancuerna, o los discos de un extremo sin contar la barra.'),
     ej.asistido && h('p', { class: 'suave' }, 'El peso es la ayuda de la máquina. Sin ayuda, pon 0.'),
     ...Array.from({ length: Math.max(n, ...sesion.series.filter(s => s.ejercicioId === id).map(s => s.n)) }, (_, i) => filaSerie(sesion, id, i + 1, u, corporal, ultima)),
-    !corporal && (ej.unidad === 'nivel' || ej.nombre.includes('máquina')) && boton(u === 'kg' ? 'Cambiar a nivel de polea' : 'Cambiar a kg', () => {
+    !corporal && !ej.lado && !ej.asistido && boton(u === 'kg' ? 'Cambiar a nivel de polea' : 'Cambiar a kg', () => {
       estado.unidades[id] = u === 'kg' ? 'nivel' : 'kg'
       for (const k in borrador) if (k.includes(`|${id}|`)) delete borrador[k]
       guardar(); pintar()
@@ -274,44 +274,36 @@ const CLAVE_D = 'gimnasio-descansos'
 let descansos = {}
 try { descansos = JSON.parse(localStorage.getItem(CLAVE_D)) ?? {} } catch { /* se empieza sin descansos */ }
 for (const id in descansos) if (!abiertas().some(s => s.personaId === id)) delete descansos[id]
-const pitidos = {}
-let audio, bloqueo = null
+let bloqueo = null
 
-function programarPitido(id) {
-  pitidos[id]?.forEach(o => { try { o.stop() } catch { /* ya terminó */ } })
-  delete pitidos[id]
-  if (!audio || !descansos[id]) return
-  const falta = (descansos[id].fin - Date.now()) / 1000
-  if (falta <= 0) return
-  pitidos[id] = [0, .3, .6].map(d => {
-    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + falta + d
-    o.frequency.value = 880; g.gain.value = .5
-    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .18)
-    return o
-  })
+// Tres pitidos de 0,18 s como archivo WAV. Suenan con <audio> al llegar a 0:00: programarlos con AudioContext
+// los atrasaba, porque su reloj se detiene cuando Android pausa el sonido.
+const pitido = (() => {
+  const hz = 8000, n = hz * .8, b = new Uint8Array(44 + n), v = new DataView(b.buffer)
+  const txt = (i, t) => [...t].forEach((c, k) => { b[i + k] = c.charCodeAt(0) })
+  txt(0, 'RIFF'); v.setUint32(4, 36 + n, true); txt(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true)
+  v.setUint32(24, hz, true); v.setUint32(28, hz, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); txt(36, 'data'); v.setUint32(40, n, true)
+  for (let i = 0; i < n; i++) b[44 + i] = 128 + (i / hz % .3 < .18 ? 90 * Math.sin(2 * Math.PI * 880 * i / hz) : 0)
+  return new Audio(URL.createObjectURL(new Blob([b], { type: 'audio/wav' })))
+})()
+function sonar() {
+  pitido.currentTime = 0
+  pitido.play().catch(() => { /* sin sonido: queda la vibración */ })
 }
-function cambioDescanso(id) {
+function cambioDescanso() {
   localStorage.setItem(CLAVE_D, JSON.stringify(descansos))
-  programarPitido(id); pintarDescansos(); mantenerPantalla()
+  pintarDescansos(); mantenerPantalla()
 }
-function prepararAudio() {
-  try {
-    if (!audio) { audio = new AudioContext(); Object.keys(descansos).forEach(programarPitido) }
-    audio.resume()
-  } catch { /* sin sonido: queda la vibración */ }
-}
-// El navegador solo permite sonido tras un toque; así también suena un descanso retomado al reabrir.
-document.addEventListener('pointerup', prepararAudio)
 function descansar(id, segundos) {
-  prepararAudio(); $('anuncio').textContent = ''
+  $('anuncio').textContent = ''
   descansos[id] = { fin: Date.now() + segundos * 1000, avisado: false }
-  cambioDescanso(id)
+  cambioDescanso()
 }
-function quitarDescanso(id) { delete descansos[id]; cambioDescanso(id) }
+function quitarDescanso(id) { delete descansos[id]; cambioDescanso() }
 function sumar(id, s) {
   const d = descansos[id]
   d.fin = Math.max(Date.now(), Math.max(d.fin, Date.now()) + s * 1000); d.avisado = d.fin <= Date.now()
-  cambioDescanso(id)
+  cambioDescanso()
 }
 const reloj = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
@@ -332,6 +324,7 @@ function tic() {
     if (!s && !d.avisado) {
       d.avisado = true; localStorage.setItem(CLAVE_D, JSON.stringify(descansos))
       $('anuncio').textContent = `Descanso terminado: ${nombreDe(fila.dataset.id)}`
+      if (Date.now() - d.fin < 3000) sonar() // si volviste mucho después, un pitido tardío solo confunde
       navigator.vibrate?.([300, 120, 300]); mantenerPantalla()
     }
   }

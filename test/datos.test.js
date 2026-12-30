@@ -67,3 +67,11 @@ test('un segundo daño no pisa la primera copia', () => {
   cargar(a)
   assert.equal(a.m['gimnasio-dañado'], 'primera')
 })
+test('el remo bajo del 30 de diciembre anotado como Hammer pasa a su ejercicio', () => {
+  const e = cargar(almacen())
+  e.sesiones.push(sesion('felipe', '2026-12-30T11:40:00', '2026-12-30T12:50:00', [serie('remo-hammer', 35), serie('face-pull', 10)]),
+    sesion('felipe', '2027-01-07T11:40:00', '2027-01-07T12:50:00', [serie('remo-hammer', 40)]))
+  const r = importar(exportar(importar(exportar(e))))
+  assert.deepEqual(r.sesiones.map(s => s.series.map(x => x.ejercicioId)), [['remo-polea', 'face-pull'], ['remo-hammer']])
+  assert.equal(ultimaVez(r, 'felipe', 'remo-polea')[0].peso, 35)
+})

@@ -18,7 +18,10 @@ test('series por semana de entrenamiento', () => {
   assert.equal(seriesDe('t1', id, '2027-02-15'), 3)
 })
 test('mancuernas y barras se anotan por lado; máquinas y poleas no', () => {
-  for (const id of ['press-inclinado-smith', 'press-plano-smith', 'bulgara-smith', 'lateral-mancuerna', 'curl-z', 'rumano', 'curl-inclinado', 'curl-martillo', 'hip-thrust'])
+  for (const id of ['press-inclinado-smith', 'press-plano-smith', 'bulgara-smith', 'lateral-mancuerna', 'curl-z', 'rumano', 'curl-inclinado', 'curl-martillo', 'hip-thrust', 'prensa', 'hack'])
     assert.equal(EJERCICIOS[id].lado, true, id)
   for (const id of ['remo-polea', 'press-maquina', 'remo-hammer', 'extension-cuadriceps']) assert.equal(EJERCICIOS[id].lado, false, id)
+})
+test('la rutina no usa máquinas que el gimnasio de Ibarra no tiene', () => {
+  for (const d of Object.values(DIAS)) for (const e of d.ejercicios) assert.ok(!['gemelos-sentado', 'crunch-maquina'].includes(e.id), e.id)
 })

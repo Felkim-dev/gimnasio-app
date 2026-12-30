@@ -37,7 +37,14 @@ export function importar(json) {
     Array.isArray(e.medidas) && e.medidas.every(medidaOk) &&
     e.unidades && typeof e.unidades === 'object' && oNulo(texto)(e.ultimoRespaldo)
   if (!ok) throw new Error('Al respaldo le faltan datos o están mal.')
+  corregir(e)
   return e
+}
+
+// El 2026-12-30 el remo bajo se anotó como remo Hammer. Se puede borrar cuando el celular ya haya guardado el cambio.
+function corregir(e) {
+  for (const s of e.sesiones) if (s.personaId === 'felipe' && s.inicio.startsWith('2026-12-30'))
+    for (const x of s.series) if (x.ejercicioId === 'remo-hammer') x.ejercicioId = 'remo-polea'
 }
 
 const terminadas = (e, personaId) => e.sesiones.filter(s => s.personaId === personaId && s.fin)
