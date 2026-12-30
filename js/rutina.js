@@ -48,6 +48,58 @@ export const EJERCICIOS = {
   'martillo-polea': ej('Curl martillo en polea', 'Cable_Hammer_Curls_-_Rope_Attachment', P),
   'triceps-inverso': ej('Tríceps en polea agarre inverso', 'Reverse_Grip_Triceps_Pushdown', P),
   'rueda': ej('Rueda abdominal', 'Ab_Roller', P, 'corporal'),
+
+  // Solo como alternativa
+  'press-inclinado-barra': porLado('Press inclinado con barra', 'Barbell_Incline_Bench_Press_-_Medium_Grip', G),
+  'press-plano-barra': porLado('Press plano con barra', 'Barbell_Bench_Press_-_Medium_Grip', G),
+  'press-hombros-acostado': ej('Press de hombros en máquina, algo acostado', 'Leverage_Shoulder_Press', G),
+  'press-hombros-smith': porLado('Press de hombros en Smith', 'Smith_Machine_Overhead_Shoulder_Press', G),
+  'curl-predicador': porLado('Curl en banca predicador', 'Preacher_Curl', P),
+  'fondos-maquina': ej('Fondos sentado en máquina', 'Dip_Machine', P),
+  'aperturas-polea': porLado('Aperturas en polea', 'Cable_Crossover', P),
+  'prensa-lado': porLado('Prensa, un brazo por pierna', null, G),
+  'curl-femoral-acostado': ej('Curl femoral acostado', 'Lying_Leg_Curls', P),
+  'gluteo-maquina': ej('Glúteo en máquina, una pierna', null, P),
+  'hip-thrust-barra': porLado('Hip thrust con barra', 'Barbell_Hip_Thrust', G),
+  'gemelos-prensa': porLado('Gemelos en la prensa', 'Calf_Press_On_The_Leg_Press_Machine', P),
+}
+
+// Si está ocupado: mismo músculo, con lo que hay en el gimnasio de Ibarra. Sin presses con mancuernas ni remo libre.
+export const ALTERNATIVAS = {
+  'press-inclinado-smith': ['press-inclinado-barra', 'press-hombros-acostado'],
+  'remo-polea': ['remo-hammer'],
+  'remo-hammer': ['remo-polea'],
+  'press-maquina': ['press-plano-smith', 'aperturas'],
+  'press-plano-smith': ['press-maquina', 'press-plano-barra'],
+  'jalon-pecho': ['dominadas', 'pulldown-recto'],
+  'dominadas': ['jalon-pecho'],
+  'press-hombros': ['press-hombros-acostado', 'press-hombros-smith'],
+  'lateral-mancuerna': ['lateral-polea', 'lateral-maquina'],
+  'lateral-polea': ['lateral-mancuerna', 'lateral-maquina'],
+  'lateral-maquina': ['lateral-mancuerna', 'lateral-polea'],
+  'posterior-maquina': ['face-pull'],
+  'face-pull': ['posterior-maquina'],
+  'curl-z': ['curl-martillo', 'curl-inclinado', 'curl-predicador'],
+  'curl-martillo': ['martillo-polea', 'curl-z', 'curl-predicador'],
+  'curl-inclinado': ['curl-z', 'curl-martillo', 'curl-predicador'],
+  'martillo-polea': ['curl-martillo', 'curl-z', 'curl-predicador'],
+  'triceps-cuerda': ['triceps-barra', 'fondos-maquina'],
+  'triceps-barra': ['triceps-cuerda', 'fondos-maquina'],
+  'triceps-sobre-cabeza': ['triceps-cuerda', 'fondos-maquina'],
+  'triceps-inverso': ['triceps-barra', 'fondos-maquina'],
+  'prensa': ['prensa-lado', 'hack'],
+  'hack': ['prensa', 'prensa-lado'],
+  'rumano': ['curl-femoral-acostado'],
+  'curl-femoral': ['curl-femoral-acostado'],
+  'extension-cuadriceps': ['prensa-lado'],
+  'hip-thrust': ['gluteo-maquina', 'hip-thrust-barra'],
+  'bulgara-smith': ['prensa-lado'],
+  'gemelos-maquina': ['gemelos-prensa'],
+  'crunch-polea': ['rueda', 'piernas-colgado'],
+  'rueda': ['crunch-polea', 'piernas-colgado'],
+  'piernas-colgado': ['crunch-polea', 'rueda'],
+  'aperturas': ['aperturas-polea'],
+  'pulldown-recto': ['jalon-pecho'],
 }
 
 const bici = '3–4 min de bicicleta suave'
@@ -85,6 +137,6 @@ export const ORDEN = ['t1', 'p1', 'l1', 't2', 'p2', 'l2']
 const suave = f => f <= '2027-01-02' || (f >= '2027-02-08' && f <= '2027-02-13')
 
 export function seriesDe(diaId, ejercicioId, fecha) {
-  const { series } = DIAS[diaId].ejercicios.find(e => e.id === ejercicioId)
+  const series = DIAS[diaId]?.ejercicios.find(e => e.id === ejercicioId)?.series ?? 3 // 3: la rutina cambió después de esa sesión
   return suave(fecha) ? Math.min(series, 2) : series
 }

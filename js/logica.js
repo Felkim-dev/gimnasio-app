@@ -30,3 +30,21 @@ export function aproximacion(peso, unidad) {
 }
 
 export const restante = (finMs, ahoraMs) => Math.max(0, Math.ceil((finMs - ahoraMs) / 1000))
+
+export const META_SEMANA = 4 // días por semana, los mismos que los días clave
+export const lunesDe = fecha => {
+  const d = new Date(fecha + 'T00:00Z')
+  d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7)
+  return d.toISOString().slice(0, 10)
+}
+const semanaPrevia = lunes => lunesDe(new Date(Date.parse(lunes) - 864e5).toISOString().slice(0, 10))
+
+// La semana en curso suma si ya cumplió, pero no corta la racha si todavía no.
+export function racha(fechas, hoy) {
+  const cuenta = {}
+  for (const f of new Set(fechas)) { const l = lunesDe(f); cuenta[l] = (cuenta[l] ?? 0) + 1 }
+  const cumplida = l => cuenta[l] >= META_SEMANA
+  const hasta = l => { let n = 0; while (cumplida(l)) { n++; l = semanaPrevia(l) } return n }
+  const esta = lunesDe(hoy)
+  return { actual: hasta(cumplida(esta) ? esta : semanaPrevia(esta)), mejor: Math.max(0, ...Object.keys(cuenta).map(hasta)), semana: cuenta[esta] ?? 0 }
+}

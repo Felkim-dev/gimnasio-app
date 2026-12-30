@@ -1,5 +1,5 @@
 import { EJERCICIOS, DIAS, ORDEN, seriesDe } from './rutina.js'
-import { leerPeso, sugerencia, siguienteDia, aproximacion, restante } from './logica.js'
+import { leerPeso, sugerencia, siguienteDia, aproximacion, restante, racha, lunesDe, META_SEMANA } from './logica.js'
 import * as D from './datos.js'
 
 const FOTOS = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/'
@@ -9,6 +9,7 @@ const NS = 'http://www.w3.org/2000/svg'
 let estado = D.cargar(localStorage)
 let seccion = 'hoy', diaElegido = null, acompanante = '', personaVista = 'felipe'
 let progPersona = 'felipe', progEjercicio = ''
+let mes = null, diaVisto = null // calendario de Progreso: AAAA-MM y AAAA-MM-DD
 const borrador = {} // lo escrito y aún no marcado
 
 // ---------- utilidades ----------
@@ -71,6 +72,7 @@ function vistaInicio() {
       ? 'Tu historial lleva 7 días o más sin respaldo. Hazlo en Datos.' : 'Aún no tienes un respaldo. Hazlo en Datos.'),
     h('p', { class: 'suave' }, diaElegido ? 'Elegido por ti' : 'Hoy toca'),
     h('h1', {}, dia.nombre),
+    vistaRacha('felipe'),
     h('ul', { class: 'semana', 'aria-label': 'Elegir otro día' }, [...ORDEN, 'cc'].map(disco)),
     boton('Empezar', empezar, { class: 'principal' }),
     h('ol', { class: 'lista' }, dia.ejercicios.map(e =>
@@ -120,7 +122,7 @@ function empezar() {
 // ---------- sesión ----------
 // ejercicioActual: 0 = calentamiento, 1..n = ejercicios, n+1 = cierre
 function vistaSesion(activas, diaId) {
-  const dia = DIAS[diaId], total = dia.ejercicios.length
+  const dia = DIAS[diaId], total = D.listaDe(activas[0]).length
   const paso = Math.min(activas[0].ejercicioActual, total + 1)
   const sesion = activas.find(s => s.personaId === personaVista) ?? activas[0]
   const ir = n => { for (const s of activas) s.ejercicioActual = n; guardar(); pintar(true) }
@@ -132,7 +134,7 @@ function vistaSesion(activas, diaId) {
     activas.length > 1 && paso <= total && h('div', { class: 'pestanas' }, activas.map(s =>
       boton(nombreDe(s.personaId), () => { personaVista = s.personaId; pintar() }, { 'aria-pressed': String(s === sesion), 'data-foco': s.personaId }))),
     ...(paso === 0 ? vistaCalentamiento(dia, sesion) : paso > total ? vistaCierre(dia, activas) :
-      vistaEjercicio(dia.ejercicios[paso - 1], sesion, diaId)),
+      [...vistaEjercicio(D.listaDe(sesion)[paso - 1], sesion, diaId), vistaOcupado(activas, paso - 1)]),
     h('div', { class: 'pasos' },
       paso > 0 ? boton('Anterior', () => ir(paso - 1)) : boton('Descartar', () => descartar(activas)),
       paso <= total && boton(paso === 0 ? 'A entrenar' : 'Siguiente', () => ir(paso + 1), { class: 'principal' })),
@@ -172,15 +174,25 @@ function previstas(personaId, diaId, id, fecha) {
   return estado.personas.find(p => p.id === personaId)?.perfil.experiencia === 'empieza' ? Math.min(n, 2) : n
 }
 
-function vistaEjercicio({ id }, sesion, diaId) {
+// Quien va acompañado usa la misma máquina: el cambio vale para todos.
+function vistaOcupado(activas, i) {
+  const aplicar = f => { for (const s of activas) f(s); guardar(); pintar(true) }
+  const { id, de } = D.listaDe(activas[0])[i]
+  return h('details', { class: 'ocupado' }, h('summary', {}, 'Está ocupado'),
+    i < D.listaDe(activas[0]).length - 1 && boton('Hacerlo después', () => aplicar(s => D.posponer(s, i))),
+    D.opciones(activas[0], i).map(a => boton(a === de && id !== de ? `Volver a: ${nombreEj(a)}` : `Hoy: ${nombreEj(a)}`, () => aplicar(s => D.cambiar(s, i, a)))))
+}
+
+function vistaEjercicio({ id, de }, sesion, diaId) {
   const ej = EJERCICIOS[id], u = unidadDe(id)
-  const n = previstas(sesion.personaId, diaId, id, sesion.inicio.slice(0, 10))
+  const n = previstas(sesion.personaId, diaId, de, sesion.inicio.slice(0, 10))
   const ultima = D.ultimaVez(estado, sesion.personaId, id)
   const corporal = ej.unidad === 'corporal'
   // Se juzga contra las series que tocaban ese día: en semana suave eran menos.
   const antes = D.ultimaSesion(estado, sesion.personaId, id)
-  const tocaban = antes && DIAS[antes.diaId]?.ejercicios.some(e => e.id === id)
-    ? previstas(sesion.personaId, antes.diaId, id, antes.inicio.slice(0, 10)) : n
+  const entonces = antes && D.listaDe(antes).find(x => x.id === id)
+  const tocaban = entonces
+    ? previstas(sesion.personaId, antes.diaId, entonces.de, antes.inicio.slice(0, 10)) : n
   const sug = sugerencia(ultima, tocaban, ej.asistido)
   const texto = corporal && sug === 'subir' ? 'Hoy: añade peso o hazlo más lento'
     : corporal && sug === 'bajar' ? 'Hoy: haz una versión más fácil'
@@ -198,7 +210,8 @@ function vistaEjercicio({ id }, sesion, diaId) {
       h('a', { class: 'boton', target: '_blank', rel: 'noopener', href: 'https://www.youtube.com/results?search_query=' + encodeURIComponent(ej.video) }, '▶ Video')),
     ultima.length > 0 && h('p', { class: 'suave' }, `Última vez: ${[pesos, ultima.map(s => s.reps).join(' · ') + ' rep.'].filter(Boolean).join(', ')}`),
     h('p', { class: 'hoy' }, texto),
-    ej.lado && h('p', { class: 'suave' }, 'Anota un solo lado: una mancuerna, o los discos de un extremo sin contar la barra.'),
+    id !== de && h('p', { class: 'suave' }, `Hoy en lugar de: ${nombreEj(de)}`),
+    ej.lado && h('p', { class: 'suave' }, 'Anota un solo lado: una mancuerna, una polea, o los discos de un extremo sin contar la barra.'),
     ej.asistido && h('p', { class: 'suave' }, 'El peso es la ayuda de la máquina. Sin ayuda, pon 0.'),
     ...Array.from({ length: Math.max(n, ...sesion.series.filter(s => s.ejercicioId === id).map(s => s.n)) }, (_, i) => filaSerie(sesion, id, i + 1, u, corporal, ultima)),
     !corporal && !ej.lado && !ej.asistido && boton(u === 'kg' ? 'Cambiar a nivel de polea' : 'Cambiar a kg', () => {
@@ -340,6 +353,73 @@ async function mantenerPantalla() {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { tic(); mantenerPantalla() } })
 
+// ---------- visitas y racha ----------
+const TIPOS = { t: 'Torso', p: 'Pierna', l: 'Ligero', c: 'Cuerpo completo' }
+const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`
+
+function vistaRacha(personaId) {
+  const r = racha(D.diasEntrenados(estado, personaId), hoy())
+  return h('div', { class: 'racha' },
+    h('b', {}, `Racha: ${plural(r.actual, 'semana', 'semanas')}`), h('span', { class: 'suave' }, `Mejor: ${r.mejor}`),
+    h('span', {}, `Esta semana: ${r.semana} de ${META_SEMANA}`),
+    h('span', { class: 'puntos', 'aria-hidden': 'true' }, Array.from({ length: Math.max(META_SEMANA, r.semana) }, (_, i) => h('i', { class: i < r.semana ? 'si' : null }))))
+}
+
+function vistaVisitas() {
+  const sesiones = estado.sesiones.filter(s => s.fin && s.personaId === progPersona)
+  const visitas = progPersona === 'felipe' ? estado.visitas : []
+  const deDia = f => [...sesiones.filter(s => s.inicio.slice(0, 10) === f), ...visitas.filter(v => v.fecha === f)]
+  mes ??= hoy().slice(0, 7)
+  const [a, m] = mes.split('-').map(Number)
+  const mover = n => { mes = new Date(Date.UTC(a, m - 1 + n, 1)).toISOString().slice(0, 7); diaVisto = null; pintar() }
+  const primero = Date.parse(lunesDe(`${mes}-01`)), dias = new Date(Date.UTC(a, m, 0)).getUTCDate()
+  const huecos = (Date.parse(`${mes}-01`) - primero) / 864e5
+  const celda = n => {
+    const f = `${mes}-${String(n).padStart(2, '0')}`, x = deDia(f)[0]
+    if (!x) return h('span', { class: 'dia' + (f === hoy() ? ' es-hoy' : '') }, n)
+    return boton(n, () => { diaVisto = f; pintar() }, { class: 'dia', 'data-color': x.tipo ?? colorDia(x.diaId), 'data-foco': f, 'aria-pressed': String(f === diaVisto),
+      'aria-label': `${fechaCorta(f)}: ${x.tipo ? TIPOS[x.tipo] : DIAS[x.diaId]?.nombre ?? x.diaId}` })
+  }
+  const celdas = Array.from({ length: dias }, (_, i) => celda(i + 1))
+  const total = D.diasEntrenados(estado, progPersona).filter(f => f.startsWith(mes)).length
+  return [
+    vistaRacha(progPersona),
+    h('div', { class: 'fila' }, boton('‹', () => mover(-1), { 'aria-label': 'Mes anterior', 'data-foco': 'mes-antes' }),
+      h('b', {}, `${new Date(Date.UTC(a, m - 1, 1)).toLocaleDateString('es-EC', { month: 'long', year: 'numeric', timeZone: 'UTC' })}: ${plural(total, 'visita', 'visitas')}`),
+      boton('›', () => mover(1), { 'aria-label': 'Mes siguiente', 'data-foco': 'mes-despues', disabled: mes >= hoy().slice(0, 7) })),
+    h('div', { class: 'calendario' }, ['L', 'M', 'M', 'J', 'V', 'S', 'D'].map(d => h('span', { class: 'suave' }, d)),
+      Array.from({ length: huecos }, () => h('span', {})), celdas),
+    ...(diaVisto ? deDia(diaVisto).map(detalleVisita) : []),
+    progPersona === 'felipe' && formVisita(),
+  ]
+}
+
+function detalleVisita(x) {
+  if (x.tipo) return h('div', { class: 'detalle' }, h('h2', {}, `${fechaCorta(x.fecha)}: ${TIPOS[x.tipo] ?? x.tipo}`), h('p', { class: 'suave' }, 'Visita agregada a mano, sin pesos.'),
+    boton('Borrar visita', () => { if (confirm('¿Borrar esta visita?')) { estado.visitas = estado.visitas.filter(v => v !== x); diaVisto = null; guardar(); pintar() } }))
+  const min = Math.round((Date.parse(x.fin) - Date.parse(x.inicio)) / 6e4)
+  const ids = [...new Set(x.series.map(s => s.ejercicioId))]
+  return h('div', { class: 'detalle' }, h('h2', {}, `${fechaCorta(x.inicio)}: ${DIAS[x.diaId]?.nombre ?? x.diaId}`),
+    min <= 300 && h('p', { class: 'suave' }, `${min} min`), // más de 5 h: la sesión quedó abierta
+    h('ul', { class: 'lista' }, ids.map(id => h('li', {}, h('span', {}, h('b', {}, nombreEj(id)), h('br'), textoSeries(x.series.filter(s => s.ejercicioId === id)))))))
+}
+const textoSeries = series => [...series].sort((a, b) => a.n - b.n).map(y => `${y.peso === null ? 'sin peso' : conUnidad(y.peso, y.unidad)} × ${y.reps}`).join(', ')
+
+function formVisita() {
+  const error = h('p', { class: 'aviso', role: 'alert' })
+  return h('details', {}, h('summary', {}, 'Agregar visita sin la app'), h('form', { onsubmit: ev => {
+    ev.preventDefault()
+    const { fecha, tipo } = Object.fromEntries(new FormData(ev.target))
+    if (!fecha || fecha > hoy()) { error.textContent = 'Elige una fecha que no sea futura.'; return }
+    if (D.diasEntrenados(estado, 'felipe').includes(fecha)) { error.textContent = 'Ese día ya está en el calendario.'; return }
+    estado.visitas.push({ fecha, tipo }); mes = fecha.slice(0, 7); diaVisto = fecha
+    guardar(); pintar()
+  } },
+    h('label', {}, 'Fecha', h('input', { type: 'date', name: 'fecha', max: hoy(), required: true })),
+    h('label', {}, '¿Qué entrenaste?', h('select', { name: 'tipo' }, Object.entries(TIPOS).map(([v, t]) => h('option', { value: v }, t)))),
+    error, h('button', { class: 'principal' }, 'Agregar visita')))
+}
+
 // ---------- progreso ----------
 function grafica(puntos, ejeY) {
   const W = 340, H = 190, iz = 46, de = 14, ar = 32, ab = 40
@@ -375,7 +455,9 @@ function vistaProgreso() {
     h('select', { onchange: ev => { cambiar(ev.target.value); pintar() } }, opciones.map(([v, t]) => h('option', { value: v, selected: v === valor }, t))))
   return [
     h('h1', {}, 'Progreso'),
-    estado.personas.length > 1 && elegir('Persona', estado.personas.map(p => [p.id, p.nombre]), progPersona, v => { progPersona = v }),
+    estado.personas.length > 1 && elegir('Persona', estado.personas.map(p => [p.id, p.nombre]), progPersona, v => { progPersona = v; diaVisto = null }),
+    ...vistaVisitas(),
+    h('h2', {}, 'Pesos por ejercicio'),
     !ids.length && h('p', {}, 'Aquí verás tus pesos cuando termines la primera sesión.'),
     ids.length > 0 && elegir('Ejercicio', ids.map(i => [i, nombreEj(i)]), progEjercicio, v => { progEjercicio = v }),
     ...['kg', 'nivel'].map(u => {
@@ -384,7 +466,7 @@ function vistaProgreso() {
     }),
     filas.length > 0 && h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Fecha'), h('th', {}, 'Series (peso × repeticiones)'))),
       h('tbody', {}, filas.slice(0, 12).map(([s, x]) => h('tr', {}, h('td', {}, fechaCorta(s.inicio)),
-        h('td', {}, x.map(y => `${y.peso === null ? 'sin peso' : conUnidad(y.peso, y.unidad)} × ${y.reps}`).join(', ')))))),
+        h('td', {}, textoSeries(x)))))),
     ...(progPersona === 'felipe' ? vistaMedidas() : []),
   ]
 }
@@ -457,7 +539,7 @@ function vistaDatos() {
           ev.target.value = ''
           const leido = D.importar(texto)
           if (!confirm(`El respaldo tiene ${leido.sesiones.length} sesiones y aquí hay ${estado.sesiones.length}. ¿Reemplazar?`)) return
-          estado = leido; progPersona = 'felipe'; guardar(); pintar(true)
+          estado = leido; progPersona = 'felipe'; mes = diaVisto = null; guardar(); pintar(true)
         } catch (e) { mensaje.textContent = e.message + ' Tu historial no cambió.' }
       } })), mensaje,
     ...(danado ? [h('h2', {}, 'Historial que no se pudo leer'),

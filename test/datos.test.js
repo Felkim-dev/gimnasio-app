@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cargar, guardar, exportar, importar, ultimaVez, historial, sesionAbierta, faltaRespaldo } from '../js/datos.js'
+import { cargar, guardar, exportar, importar, ultimaVez, historial, sesionAbierta, faltaRespaldo, listaDe, posponer, cambiar, opciones, diasEntrenados } from '../js/datos.js'
 
 const almacen = (ini = {}) => { const m = { ...ini }; return { m, getItem: k => m[k] ?? null, setItem: (k, v) => { m[k] = v } } }
 const serie = (ejercicioId, peso, unidad = 'kg', n = 1) => ({ ejercicioId, n, peso, unidad, reps: 10 })
@@ -74,4 +74,40 @@ test('el remo bajo del 30 de diciembre anotado como Hammer pasa a su ejercicio',
   const r = importar(exportar(importar(exportar(e))))
   assert.deepEqual(r.sesiones.map(s => s.series.map(x => x.ejercicioId)), [['remo-polea', 'face-pull'], ['remo-hammer']])
   assert.equal(ultimaVez(r, 'felipe', 'remo-polea')[0].peso, 35)
+})
+test('lo anotado como nivel el 30 de diciembre era el pin en kg', () => {
+  const e = cargar(almacen())
+  e.sesiones.push(sesion('felipe', '2026-12-30T11:40:00', '2026-12-30T12:50:00', [serie('face-pull', 15, 'nivel')]),
+    sesion('felipe', '2027-01-07T11:40:00', '2027-01-07T12:50:00', [serie('face-pull', 4, 'nivel')]))
+  assert.deepEqual(importar(exportar(e)).sesiones.map(s => s.series[0].unidad), ['kg', 'nivel'])
+})
+test('un respaldo de la versión anterior, sin visitas, se puede leer', () => {
+  const { visitas, ...viejo } = cargar(almacen())
+  assert.deepEqual(importar(JSON.stringify(viejo)).visitas, [])
+  for (const malo of [{ visitas: [{}] }, { visitas: 3 }]) assert.throws(() => importar(JSON.stringify({ ...viejo, ...malo })), Error)
+})
+test('posponer manda el ejercicio al final sin perder ninguno', () => {
+  const s = sesion('felipe', '2027-01-04T11:00:00', null, []), antes = listaDe(s).map(x => x.id)
+  posponer(s, 1)
+  assert.deepEqual(listaDe(s).map(x => x.id), [antes[0], ...antes.slice(2), antes[1]])
+  assert.deepEqual(listaDe(sesion('felipe', '2027-01-08T11:00:00', null, [])).map(x => x.id), antes)
+})
+test('cambiar ofrece volver al original y no repite lo que ya está en el día', () => {
+  const s = { ...sesion('felipe', '2027-01-04T11:00:00', null, []), diaId: 'p2' }
+  assert.deepEqual(opciones(s, 0), ['prensa', 'prensa-lado'])
+  cambiar(s, 0, 'prensa')
+  assert.deepEqual(listaDe(s)[0], { id: 'prensa', de: 'hack' })
+  assert.deepEqual(opciones(s, 0), ['hack', 'prensa-lado'])
+  cambiar(s, 0, 'prensa-lado')
+  assert.ok(!opciones(s, 3).includes('prensa-lado'))
+  const e = cargar(almacen()); e.sesiones.push(s)
+  assert.deepEqual(importar(exportar(e)), e)
+})
+test('días entrenados junta sesiones terminadas y visitas de Felipe', () => {
+  const e = cargar(almacen())
+  e.visitas.push({ fecha: '2026-12-28', tipo: 'p' })
+  e.sesiones.push(sesion('felipe', '2027-01-04T11:00:00', '2027-01-04T12:00:00', []), sesion('felipe', '2027-01-05T11:00:00', null, []),
+    sesion('hermana', '2027-01-06T11:00:00', '2027-01-06T12:00:00', []))
+  assert.deepEqual(diasEntrenados(e, 'felipe').sort(), ['2026-12-28', '2027-01-04'])
+  assert.deepEqual(diasEntrenados(e, 'hermana'), ['2027-01-06'])
 })

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { EJERCICIOS, DIAS, ORDEN, seriesDe } from '../js/rutina.js'
+import { EJERCICIOS, DIAS, ORDEN, ALTERNATIVAS, seriesDe } from '../js/rutina.js'
 
 test('cada ejercicio de cada día existe', () => {
   for (const d of Object.values(DIAS)) for (const e of d.ejercicios) assert.ok(EJERCICIOS[e.id], e.id)
@@ -24,4 +24,10 @@ test('mancuernas y barras se anotan por lado; máquinas y poleas no', () => {
 })
 test('la rutina no usa máquinas que el gimnasio de Ibarra no tiene', () => {
   for (const d of Object.values(DIAS)) for (const e of d.ejercicios) assert.ok(!['gemelos-sentado', 'crunch-maquina'].includes(e.id), e.id)
+})
+test('todo ejercicio de la rutina tiene una alternativa que existe', () => {
+  for (const d of Object.values(DIAS)) for (const e of d.ejercicios) {
+    assert.ok(ALTERNATIVAS[e.id]?.length, e.id)
+    for (const a of ALTERNATIVAS[e.id]) assert.ok(EJERCICIOS[a] && a !== e.id, a)
+  }
 })

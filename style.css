@@ -8,7 +8,7 @@
 @media (prefers-color-scheme: dark) {
   :root { --fondo: #16181b; --hoja: #212429; --tinta: #f2f3f1; --suave: #a7adb5; --linea: #383d44; --aviso: #ffc46b; }
 }
-[data-color=p] { --disco: #bf3528; } [data-color=l] { --disco: #1c7a43; }
+[data-color] { --sobre: #fff; } [data-color=t] { --disco: #1f5fbf; } [data-color=p] { --disco: #bf3528; } [data-color=l] { --disco: #1c7a43; }
 [data-color=c] { --disco: #f2c230; --sobre: #17191c; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -80,3 +80,14 @@ svg.grafica { width: 100%; height: auto; display: block; font-size: 12px; }
 @media (prefers-color-scheme: dark) { .grafica { --disco: #6ea3f0; } }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 th, td { text-align: left; padding: .5rem .3rem; border-bottom: 1px solid var(--linea); }
+
+.racha { display: grid; grid-template-columns: 1fr auto; gap: .2rem 1rem; align-items: center; margin: .8rem 0; padding: .7rem .9rem; border-radius: 12px; background: var(--hoja); border: 1px solid var(--linea); }
+.racha b { font-size: 1.15rem; }
+.puntos { display: flex; gap: .3rem; } .puntos i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--disco); } .puntos .si { background: var(--disco); }
+.calendario { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; justify-items: center; align-items: center; margin: .8rem 0; }
+.dia { width: 44px; max-width: 100%; height: 48px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 10px; font-variant-numeric: tabular-nums; }
+button.dia { background: var(--disco); color: var(--sobre); }
+button.dia[aria-pressed=true] { outline: 3px solid var(--tinta); outline-offset: -1px; } .es-hoy { border: 2px solid var(--linea); }
+button:disabled { opacity: .35; cursor: default; }
+summary { min-height: 48px; display: flex; align-items: center; font-weight: 600; cursor: pointer; } summary::before { content: '▸'; margin-right: .5rem; } [open] > summary::before { content: '▾'; }
+.ocupado > button { width: 100%; margin-bottom: .5rem; }
